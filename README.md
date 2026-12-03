@@ -1,5 +1,8 @@
 Code for the final master's thesis titled "Evolution of the Topology of Datasets in Deep Neural Networks" by Héctor Balsells Roure.
 
+For the cluster workflow, go to [Multi-seed Slurm grid](#multi-seed-slurm-grid).
+The package list below records the original notebook environment.
+
 ## Requirements:
 
 This code requires the IMDB review dataset (https://www.kaggle.com/datasets/lakshmi25npathi/imdb-dataset-of-50k-movie-reviews), as well as the BERT-base-uncased (https://huggingface.co/google-bert/bert-base-uncased) and BERT-mini (https://huggingface.co/boltuix/bert-mini) models stored in the same folder as the notebook. Code run and tested in Python 3.13.2 The following libraries are also needed. 
@@ -108,3 +111,127 @@ wcwidth==0.7.0
 wrapt==2.2.2
 xxhash==3.7.0
 yarl==1.24.2
+
+## Multi-seed Slurm grid
+
+### Where to make changes
+
+Run the notebook interactively or submit the grid with `submit-grid.sh`. Both use the same
+six scripts in `stages/`. They share a Python namespace and run in the order set by the
+notebook or `grid.py`. For a standard experiment, edit only `settings.py` and use the launch
+options for the seed count, PH dimensions and TwoNN neighborhood size.
+
+| File in stages/ | Responsibility |
+|---|---|
+| settings.py | Dataset paths, model, sampling and analysis parameters |
+| setup.py | Validate settings and provide shared projections, sample views and reporting helpers |
+| model.py | Split the data, build BERT and train or load the classifier |
+| activations.py | Draw samples and extract pooled representations |
+| diagnostics.py | Return projection, explained variance and stress figures |
+| topology.py | Compute persistence diagrams, total persistence and linking numbers |
+
+The grid driver handles TwoNN and seed aggregation. Edit `layer_plots.py` for the final PDFs.
+
+### Python environment
+
+Run from the repository root on a shared cluster filesystem. With uv installed, use a
+managed Python so workers on different nodes can use the same interpreter.
+
+```bash
+uv python install 3.12
+uv venv --managed-python --python 3.12 .venv
+source .venv/bin/activate
+uv pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+uv pip install -r requirements-grid.txt
+uv pip check
+```
+
+This selects the CUDA 12.8 PyTorch build and the original notebook's other direct
+dependencies. Activate the environment again in each new login shell before submission.
+The launcher passes the active Python executable to all workers.
+
+For the default IMDB experiment put movie_reviews.csv (review and sentiment columns),
+bert-base-uncased/ and checkpoint-uncased-IMDB.pt in the repository root, or edit the
+paths in stages/settings.py. Preserve the original CSV row order for the fixed split.
+Download the base model and tokenizer on a machine with internet access if needed.
+
+```bash
+hf download google-bert/bert-base-uncased --local-dir bert-base-uncased --include '*.json' vocab.txt model.safetensors
+```
+
+The separate fine-tuned checkpoint must contain model_state_dict. To reproduce the original
+classifier, obtain its checkpoint. To train a fresh one, run the notebook through section 3
+with TRAIN_MODEL and SAVE_CHECKPOINT enabled, then restore both flags before starting the grid.
+Choose an unused checkpoint path when training. The batch launcher always loads weights.
+
+Check CUDA and the imports on a GPU worker, adding your partition option if required.
+
+```bash
+srun --gres=gpu:1 --mem=8G --time=00:05:00 "$PWD/.venv/bin/python" -c 'import torch, ripser, plotly, networkx, pandas, matplotlib, IPython; from transformers import BertModel, BertTokenizer; print(torch.__version__, torch.cuda.get_device_name(0), torch.ones(1, device="cuda"))'
+```
+
+Start with a full-size pilot. Set GPU_PARTITION and CPU_PARTITION if your cluster requires them.
+
+```bash
+N_RUNS=3 MAX_PARALLEL=1 bash submit-grid.sh results/pilot
+sacct -j ARRAY_JOB_ID --format=JobID,State,Elapsed,MaxRSS,AllocCPUS
+du -sh results/pilot/pool results/pilot/seed-*
+```
+
+Use the slowest successful seed and peak RSS to set PH_TIME and PH_MEM.
+For a wall-clock budget of T hours, concurrency C and measured t hours per seed,
+budget at most floor(C*T/t) seeds before queue delays, subject to disk quota and array limits.
+The GPU pool costs roughly 4 bytes × unique reviews × hidden width × layers.
+Each additional seed adds its diagrams and CSVs. Compare the standard error of a prespecified
+paired contrast (e.g. layer 12 minus layer 1 mean LID) against the precision you need.
+Across pilot seeds with contrast SD s, an approximate target for 95% Monte Carlo half-width h
+is (1.96*s/h)^2. Three pilot seeds give only a rough variance estimate.
+
+```bash
+N_RUNS=30 MAX_PARALLEL=2 bash submit-grid.sh results/pilot --extend
+```
+
+After the pilot finishes, this adds seeds 23 through 49 to the original 20 through 22. N_RUNS is the target total.
+Each array task processes one seed serially. PH_DIMS defaults to "3 5 10 20 full",
+LID_NEIGHBORS to 64 for new Slurm runs. Linking always uses three dimensions. The default PH includes H2.
+The same 750 sampled reviews are used across every layer and projection within a seed,
+with the notebook's correct-only mask. These are test subsampling replicates conditional
+on a fixed dataset and classifier. Assessing training variability requires independent fine-tunes.
+
+The pool contains first-seed projection, PCA and stress diagnostics. Seed directories contain
+PH diagrams (arr_0, arr_1, ... by homology degree), total persistence, median distance, class-pair
+linking metrics and per-review local TwoNN estimates. For each anchor we select its nearest
+L other eligible examples in the full representation, recompute the two nearest distances
+within that neighborhood, and fit d = L / sum(log(r2/r1)). Degenerate neighborhoods produce
+missing estimates. The summary records valid and total counts. The layer curve in
+`lid-by-layer.pdf` uses one mean per seed. Compare dimensions and layers with paired seed rows.
+Local neighborhoods follow [Section 3.4 of the paper](https://arxiv.org/abs/2506.01034);
+here each point represents one review. An L of 128 covers a larger fraction of a 750-review
+sample than of the paper's 60,000-token cloud. Use LID_NEIGHBORS=32 or 128 for a sensitivity run.
+
+### Extending, retrying and plotting
+
+Workers read the repository directly. Keep the code, input files and checkpoint stable across batches.
+The root config.json records the seed ranges, PH dimensions, neighborhood size and settings file hash.
+Wait for the previous submission to finish before extending or retrying. Extensions inherit the original
+grid and use a separate activation pool (e.g. pool-23). Reviews shared across batches may be embedded
+again. Completed seed directories are reused. Older pilot directories can be extended using the grid
+in their first seed's CSVs. Keep the original settings when doing so.
+
+After an interrupted submission, use `bash submit-grid.sh results/pilot --resume` to retry missing
+seeds in the latest batch. The summary rebuilds combined CSVs from each seed exactly once.
+Regenerate the plots for a completed experiment, including an older pilot, with
+
+```bash
+python grid.py summarize results/pilot
+```
+
+- `ph-by-layer.pdf` has one page per homology degree and one panel per projection dimension.
+- `link-by-layer.pdf` has one page per class pair. It shows the sum and maximum absolute linking
+  numbers, linked pair count, linked fraction and available pair count. The fraction plot omits
+  seeds with zero available pairs at that layer. The raw CSV retains the notebook's zero convention.
+- `lid-by-layer.pdf` uses the mean local dimension within each seed.
+
+In all three PDFs the line is the layerwise mean across seeds. Shading spans one sample
+standard deviation above and below it (ddof=1). A single valid seed gives a mean with
+no band. Regenerate these plots from existing results with the summarize command above.

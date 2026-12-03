@@ -1,0 +1,11 @@
+# Install CUDA-enabled PyTorch separately (see README).
+ipython==9.14.0
+matplotlib==3.11.0
+networkx==3.6.1
+numpy==2.4.6
+pandas==3.0.3
+plotly==6.8.0
+ripser==0.6.15
+scikit-learn==1.9.0
+scipy==1.17.1
+transformers==5.10.1
