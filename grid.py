@@ -84,6 +84,27 @@ def plan(root, count, first, dims, size, extend):
     print(batch, start, added)
 
 
+def train():
+    """Use the notebook training loop and publish only a complete checkpoint."""
+    state = {}
+    stage('settings', state)
+    state.update(TRAIN_MODEL=True, SAVE_CHECKPOINT=True)
+    stage('setup', state)
+    target = Path(state['CHECKPOINT_PATH']).resolve()
+    if target.exists():
+        raise FileExistsError(f'Checkpoint already exists: {target}')
+    if state['device'].type != 'cuda':
+        raise RuntimeError('Training requires a visible GPU. Check the Slurm allocation and PyTorch build.')
+    print('GPU:', state['torch'].cuda.get_device_name(0))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as tmp:
+        pending = Path(tmp) / target.name
+        state['CHECKPOINT_PATH'] = str(pending)
+        stage('model', state)
+        target.hardlink_to(pending)
+    print(f'Fine-tuning complete. Grid checkpoint: {target}')
+
+
 def prepare(root, count, first, batch='pool'):
     state = {}
     stage('settings', state)
@@ -194,8 +215,8 @@ def summarize(root):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['plan', 'prepare', 'analyze', 'summarize'])
-    parser.add_argument('root', type=Path)
+    parser.add_argument('action', choices=['train', 'plan', 'prepare', 'analyze', 'summarize'])
+    parser.add_argument('root', type=Path, nargs='?')
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--first', type=int)
     parser.add_argument('--index', type=int, default=0)
@@ -204,6 +225,11 @@ if __name__ == '__main__':
     parser.add_argument('--batch', default='pool')
     parser.add_argument('--extend', action='store_true')
     args = parser.parse_args()
+    if args.action == 'train':
+        train()
+        raise SystemExit(0)
+    if args.root is None:
+        parser.error('An experiment directory is required for this action.')
     args.root.mkdir(exist_ok=True, parents=True)
     if args.action == 'plan':
         plan(args.root, args.runs, args.first, args.dims, args.neighbors, args.extend)

@@ -92,7 +92,7 @@ def run_epoch(loader, optimizer=None, scheduler=None):
     loss_fn = nn.CrossEntropyLoss()
     total_loss, correct = 0.0, 0
     with torch.set_grad_enabled(training):
-        for batch in loader:
+        for step, batch in enumerate(loader, start=1):
             input_ids      = batch['input_ids'].to(device)
             attention_mask = batch['attention_mask'].to(device)
             labels         = batch['label'].to(device)
@@ -106,6 +106,8 @@ def run_epoch(loader, optimizer=None, scheduler=None):
                 scheduler.step()
             total_loss += loss.item()
             correct    += (logits.argmax(dim=1) == labels).sum().item()
+            if training and step % 100 == 0:
+                print(f'Batch {step}/{len(loader)} | mean training loss {total_loss / step:.4f}')
     return total_loss / len(loader), correct / len(loader.dataset)
 
 
@@ -132,7 +134,7 @@ else:
         checkpoint = torch.load(CHECKPOINT_PATH, map_location=device)
     except FileNotFoundError:
         raise FileNotFoundError(f"No checkpoint at '{CHECKPOINT_PATH}'. "
-                                "Set TRAIN_MODEL = True in section 0 to train one.") from None
+                                "Run bash submit-grid.sh --train to fine-tune first.") from None
     model.load_state_dict(checkpoint['model_state_dict'])
     print(f"Loaded '{CHECKPOINT_PATH}' (epoch {checkpoint.get('epoch', '?')}, "
           f"val_acc = {checkpoint.get('val_acc', float('nan')):.3f})")

@@ -14,6 +14,13 @@ cd "$(dirname "$0")"
 script="$PWD/submit-grid.sh"
 export GRID_PYTHON
 GRID_PYTHON=$(python -c 'import sys; print(sys.executable)')
+if [[ ${1:-} == --train ]]; then
+    mkdir -p results/logs
+    options=(--gres="${GPU_GRES:-gpu:1}" --cpus-per-task=4 --mem="${TRAIN_MEM:-32G}")
+    if [[ -n ${GPU_PARTITION:-} ]]; then options+=(--partition="$GPU_PARTITION"); fi
+    exec sbatch "${options[@]}" --chdir="$PWD" --time="${TRAIN_TIME:-12:00:00}" \
+        --job-name=bert-train --output="$PWD/results/logs/train-%j.log" "$script" worker train
+fi
 runs=${N_RUNS:-3}
 parallel=${MAX_PARALLEL:-2}
 [[ $runs =~ ^[1-9][0-9]*$ && $parallel =~ ^[1-9][0-9]*$ ]] || exit 2

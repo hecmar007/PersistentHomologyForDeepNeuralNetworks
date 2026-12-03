@@ -159,10 +159,21 @@ Download the base model and tokenizer on a machine with internet access if neede
 hf download google-bert/bert-base-uncased --local-dir bert-base-uncased --include '*.json' vocab.txt model.safetensors
 ```
 
-The separate fine-tuned checkpoint must contain model_state_dict. To reproduce the original
-classifier, obtain its checkpoint. To train a fresh one, run the notebook through section 3
-with TRAIN_MODEL and SAVE_CHECKPOINT enabled, then restore both flags before starting the grid.
-Choose an unused checkpoint path when training. The batch launcher always loads weights.
+### Fine-tune once before the first grid
+
+With the CSV and pretrained model in place, activate the environment and submit one GPU job.
+
+```bash
+source .venv/bin/activate
+bash submit-grid.sh --train
+```
+
+Set GPU_PARTITION and GPU_GRES if needed. Defaults are one GPU, four CPUs, TRAIN_MEM=32G
+and TRAIN_TIME=12:00:00. Follow results/logs/train-JOBID.log for batch progress and validation
+metrics. The job uses the notebook training settings and enables training and saving for this
+job only. With the defaults it publishes checkpoint-uncased-IMDB.pt after epoch three.
+An existing checkpoint is protected. To train another model, choose a different checkpoint path.
+Once training succeeds, use the same CSV and checkpoint for every test-sampling seed.
 
 Check CUDA and the imports on a GPU worker, adding your partition option if required.
 
