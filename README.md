@@ -237,7 +237,7 @@ Regenerate the plots for a completed experiment, including an older pilot, with
 python grid.py summarize results/pilot
 ```
 
-- `ph-by-layer.pdf` has one page per homology degree and one panel per projection dimension.
+- `ph-by-layer.pdf` has one page per projection dimension, also saved separately as `ph-by-layer-<dimension>.pdf`. Each page shows total persistence in H0, H1, H2 and their within-seed sum. To redraw only these plots from the combined `ph.csv`, run `python layer_plots.py results/imdb`.
 - `link-by-layer.pdf` has one page per class pair. It shows the sum and maximum absolute linking
   numbers, linked pair count, linked fraction and available pair count. The fraction plot omits
   seeds with zero available pairs at that layer. The raw CSV retains the notebook's zero convention.
