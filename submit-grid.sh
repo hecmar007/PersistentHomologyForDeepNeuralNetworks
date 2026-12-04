@@ -60,7 +60,7 @@ cpu=(--mem="${PH_MEM:-32G}")
 [[ -z ${CPU_PARTITION:-} ]] || cpu+=(--partition="$CPU_PARTITION")
 dependency=()
 if [[ ! -f "$root/$batch/config.json" ]]; then
-    extract=$(sbatch "${common[@]}" "${gpu[@]}" --job-name=extract --mem=16G --time=04:00:00 "$script" worker prepare "$root" --batch "$batch" --runs "$added" --first "$first")
+    extract=$(sbatch "${common[@]}" "${gpu[@]}" --job-name=extract --mem=16G --time="${EXTRACT_TIME:-04:00:00}" "$script" worker prepare "$root" --batch "$batch" --runs "$added" --first "$first")
     echo "Extraction $extract"
     dependency=(--dependency="afterok:${extract%%;*}")
 fi

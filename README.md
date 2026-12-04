@@ -189,6 +189,7 @@ sacct -j ARRAY_JOB_ID --format=JobID,State,Elapsed,MaxRSS,AllocCPUS
 du -sh results/pilot/pool results/pilot/seed-*
 ```
 
+Set EXTRACT_TIME=01:00:00 to request one hour for GPU extraction only (default four hours).
 Use the slowest successful seed and peak RSS to set PH_TIME and PH_MEM.
 For a wall-clock budget of T hours, concurrency C and measured t hours per seed,
 budget at most floor(C*T/t) seeds before queue delays, subject to disk quota and array limits.
@@ -246,3 +247,19 @@ python grid.py summarize results/pilot
 In all three PDFs the line is the layerwise mean across seeds. Shading spans one sample
 standard deviation above and below it (ddof=1). A single valid seed gives a mean with
 no band. Regenerate these plots from existing results with the summarize command above.
+
+### Comparing LID neighborhood sizes on a completed grid
+
+From the repository with the grid environment active, run
+
+```bash
+sbatch -p CPU -J lid-sweep -c 1 --mem=4G -t 01:00:00 -o results/imdb/logs/lid-%j.log \
+  --wrap='MPLBACKEND=Agg python -u lid_sweep.py results/imdb --sizes 32 128'
+```
+
+Run the original summary first. The sweep retains the original estimates (normally
+L=64) from the combined lid.csv and uses those same review IDs in each cached
+activation pool for the additional sizes. It writes a combined lid.csv,
+lid-seed-means.csv and lid-by-layer.pdf under results/imdb/lid-sweep/.
+The bands show one sample standard deviation across seed means. Rerun the sweep
+after extending the original grid. No training, extraction, PH or linking is needed.
