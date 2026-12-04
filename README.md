@@ -263,3 +263,26 @@ activation pool for the additional sizes. It writes a combined lid.csv,
 lid-seed-means.csv and lid-by-layer.pdf under results/imdb/lid-sweep/.
 The bands show one sample standard deviation across seed means. Rerun the sweep
 after extending the original grid. No training, extraction, PH or linking is needed.
+
+### Review repeatability and sentiment
+
+Run `python lid_icc.py` locally after downloading the sweep and ph.csv.
+The output in results/imdb/lid-sweep/icc uses one crossed random-intercept
+REML model per layer and L, omitting undefined LIDs. The review ICC divides
+review variance by total variance. The conditional ICC removes seed variance
+from the denominator. median_pair_r is the median Pearson correlation over
+seed pairs sharing at least ten valid reviews. PH correlations are descriptive
+Spearman correlations of layer summaries and their successive differences.
+Neighbourhoods overlap, so observations can remain dependent within seeds.
+
+For IMDB, run `.venv/bin/python lid_reviews.py` in the cluster checkout with
+the original movie_reviews.csv, local BERT tokenizer and cached pools.
+Copy results/imdb/lid-sweep/reviews.csv back to the same local directory,
+then run `python lid_icc.py --metadata results/imdb/lid-sweep/reviews.csv`.
+The export checks test labels against the pools and contains review excerpts.
+Sentiment effects are positive minus negative in LID units. Both models
+include review and seed intercepts. The adjusted model adds standardised
+visible log token length, truncation, lexical diversity, selected negation
+counts and punctuation counts. Examples are exploratory extremes of mean
+seed-centred LID within sentiment among reviews with at least three estimates.
+All estimates describe correctly classified reviews in mixed-class clouds.
