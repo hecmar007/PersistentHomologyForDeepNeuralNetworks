@@ -286,3 +286,30 @@ visible log token length, truncation, lexical diversity, selected negation
 counts and punctuation counts. Examples are exploratory extremes of mean
 seed-centred LID within sentiment among reviews with at least three estimates.
 All estimates describe correctly classified reviews in mixed-class clouds.
+
+### Full IMDB LID experiments A and C
+
+From the cluster checkout with the trained IMDB checkpoint and original CSV,
+activate .venv and run `bash submit-full-lid.sh`. One extraction feeds a
+12-layer CPU array and a dependent summary job. MAX_PARALLEL defaults to 3.
+After all jobs stop, use `bash submit-full-lid.sh --resume` to reuse the
+pool and completed layer/size files. Keep the settings and checkpoint fixed.
+Logs and outputs live in results/imdb-full-lid. Run test_full_lid.py for a
+small synthetic check without BERT or Slurm.
+
+* A recomputes neighbourhoods within each cloud (all or correct only).
+  Sentiment and correctness curves stratify the all-cloud estimates.
+  Summary bands span quartiles. Radius is the Euclidean distance to neighbour L.
+  Undefined TwoNN values (including zero nearest distances) remain missing.
+  Check valid/total before comparing layers.
+* C holds out 250 anchors per true class, including prediction errors.
+  Each of 20 permutations of the remaining reviews supplies nested reference
+  sets of 750, 1500, 3000, 4750 and 7500. The first n entries form arm 0.
+  Where possible the next n form a disjoint arm 1. Anchors never enter either
+  reference set. The same design is used for every layer and neighbourhood.
+  Crossed REML ICC uses arm 0 only. Reference overlap can inflate apparent
+  repeatability as n grows. disjoint_rho is median paired Spearman correlation
+  across draws, unavailable at 7500. These statistics measure different things.
+* Download summary/ for results.pdf, A.csv, C.csv, reviews.csv.gz and design.npz.
+  Raw C estimates remain in layers/. Review IDs index the original test split.
+  Compare against the earlier correct-only ICC cautiously because C includes errors.
