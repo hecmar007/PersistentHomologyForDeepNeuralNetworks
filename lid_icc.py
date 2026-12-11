@@ -40,7 +40,20 @@ def fit(d, features=()):
 
     opt = minimize(evaluate,[.2,.1],method='Powell',bounds=[(0,None)]*2,options={'xtol':1e-8,'ftol':1e-11})
     if not opt.success:
-        raise RuntimeError(opt.message)
+        # Zero variance is a legitimate optimum. A projected gradient method
+        # can reach this boundary directly when Powell exhausts its budget.
+        starts = [np.zeros(2), np.array([.2, .1])]
+        if np.isfinite(opt.x).all():
+            starts.append(opt.x)
+        retries = [minimize(evaluate, start, method='L-BFGS-B',
+                            bounds=[(0, None)] * 2,
+                            options={'ftol': 1e-14, 'gtol': 1e-8, 'maxls': 50})
+                   for start in starts]
+        converged = [result for result in retries if result.success and np.isfinite(result.fun)]
+        if not converged:
+            raise RuntimeError(f'ICC optimisation failed: {opt.message}; '
+                               f'retries: {[result.message for result in retries]}')
+        opt = min(converged, key=lambda result: result.fun)
     return evaluate(opt.x,True)
 
 
